@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Circuit GP — top-down circuit racing</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2c4a26; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hidden { display: none !important; }
+  .panel { background: rgba(12, 16, 24, 0.82); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; color: #f2f4f6; backdrop-filter: blur(4px); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .hud-box { position: absolute; padding: 10px 16px; }
+  #hud-lap-pos { top: 14px; left: 14px; font-size: 22px; font-weight: 800; letter-spacing: 1px; }
+  #hud-lap-pos small { display: block; font-size: 15px; color: #aab3bd; font-weight: 600; }
+  #hud-time-box { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #hud-time { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #hud-time-box small { display: block; font-size: 12px; color: #aab3bd; letter-spacing: 2px; }
+  #hud-speed-box { top: 14px; right: 14px; text-align: right; }
+  #hud-speed { font-size: 46px; font-weight: 800; line-height: 0.9; font-variant-numeric: tabular-nums; }
+  #hud-speed-box small { font-size: 13px; color: #aab3bd; }
+  #hud-laps { bottom: 14px; left: 14px; font-size: 14px; font-weight: 600; color: #dfe5ea; font-variant-numeric: tabular-nums; }
+  #hud-laps span { margin-right: 18px; }
+
+  /* Menu / results overlays */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 12, 8, 0.45); }
+  .card { width: min(620px, 92vw); padding: 28px 32px; text-align: center; }
+  .card h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 2px; color: #ffcf3d; text-shadow: 0 3px 0 rgba(0,0,0,0.45); }
+  .card h2 { margin: 0 0 6px; font-size: 40px; color: #ffcf3d; }
+  .card p { margin: 8px 0; color: #dfe5ea; line-height: 1.5; }
+  .card .muted { color: #aab3bd; font-size: 14px; }
+  #track-list { display: flex; gap: 12px; margin: 18px 0; }
+  .track { flex: 1; text-align: left; padding: 12px 14px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: #f2f4f6; cursor: pointer; font: inherit; }
+  .track:hover { border-color: #ffcf3d; }
+  .track.selected { border-color: #ffcf3d; background: rgba(255, 207, 61, 0.14); }
+  .track b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .track span { font-size: 13px; color: #aab3bd; line-height: 1.35; display: block; }
+  .big-btn { display: inline-block; margin-top: 6px; padding: 13px 34px; font: inherit; font-size: 19px; font-weight: 800; letter-spacing: 1px; color: #1a1405; background: #ffcf3d; border: none; border-radius: 10px; cursor: pointer; }
+  .big-btn:hover { background: #ffd95e; }
+  .ghost-btn { display: inline-block; margin: 10px 0 0 10px; padding: 10px 20px; font: inherit; font-size: 15px; font-weight: 700; color: #f2f4f6; background: transparent; border: 1px solid rgba(255,255,255,0.35); border-radius: 10px; cursor: pointer; }
+  .keys { font-size: 14px; color: #aab3bd; }
+  .keys b { color: #f2f4f6; background: rgba(255,255,255,0.12); border-radius: 5px; padding: 1px 7px; font-weight: 700; }
+  #sound-btn { position: fixed; bottom: 14px; right: 14px; z-index: 5; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 700; color: #f2f4f6; background: rgba(12,16,24,0.82); border: 1px solid rgba(255,255,255,0.25); border-radius: 9px; cursor: pointer; }
+  .res-line { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Sunset Circuit GP: drive the yellow car around the circuit with the arrow keys or WASD"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud" class="hidden">
+  <div id="hud-lap-pos" class="hud-box panel"><span id="hud-lap">LAP 1/3</span><small id="hud-pos">P4/4</small></div>
+  <div id="hud-time-box" class="hud-box panel"><div id="hud-time">00:00.000</div><small>RACE TIME</small></div>
+  <div id="hud-speed-box" class="hud-box panel"><div><span id="hud-speed">0</span> <small>km/h</small></div><small>SPEED</small></div>
+  <div id="hud-laps" class="hud-box panel"><span id="hud-last">LAST --:--.---</span><span id="hud-best">BEST --:--.---</span></div>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="card panel">
+    <h1 id="menu-title">SUNSET CIRCUIT GP</h1>
+    <p id="menu-sub">Top-down circuit racing — 3 laps, 3 rivals, one sunset.</p>
+    <div id="track-list"></div>
+    <button id="start-btn" class="big-btn">START RACE</button>
+    <p class="keys"><b>↑ ↓ ← →</b> or <b>W A S D</b> drive &nbsp;·&nbsp; <b>1 / 2</b> pick track &nbsp;·&nbsp; <b>Enter</b> start &nbsp;·&nbsp; <b>M</b> sound &nbsp;·&nbsp; <b>R</b> restart after the finish</p>
+    <p class="muted">Stay on the asphalt to keep your speed — the grass scrubs it away. First over the line after 3 laps wins. Best lap is saved on this machine.</p>
+    <p class="muted" id="menu-best"></p>
+  </div>
+</div>
+
+<div id="results" class="overlay hidden">
+  <div class="card panel">
+    <h2 id="res-place">1st place</h2>
+    <p class="res-line" id="res-time">Race time --:--.---</p>
+    <p class="res-line" id="res-best">Best lap --:--.---</p>
+    <p id="res-note"></p>
+    <p class="muted" id="res-stored"></p>
+    <button id="again-btn" class="big-btn">RACE AGAIN</button>
+    <button id="menu-btn" class="ghost-btn">Change track</button>
+    <p class="keys">or press <b>R</b> to race again</p>
+  </div>
+</div>
+
+<button id="sound-btn" aria-pressed="false">🔇 Sound off</button>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
